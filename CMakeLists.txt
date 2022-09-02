@@ -6,4 +6,6 @@ set(CMAKE_CXX_STANDARD 11)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
+option(RAWPDB_BUILD_EXAMPLES "Build examples")
+
 add_subdirectory(src)
