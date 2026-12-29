@@ -85,7 +85,20 @@ PDB::RawFile::RawFile(const void* data) PDB_NO_EXCEPT
 	//		uint32_t streamSizes[streamCount];
 	//		uint32_t streamBlocks[streamCount][];
 	//	};
+	const size_t directorySize = m_directoryStream.GetSize();
+	const size_t fileSize = static_cast<size_t>(m_superBlock->blockCount) * static_cast<size_t>(m_superBlock->blockSize);
+	if (directorySize < sizeof(uint32_t))
+	{
+		return;
+	}
+
 	m_streamCount = *m_directoryStream.GetDataAtOffset<uint32_t>(0u);
+	const size_t maxStreamEntries = (directorySize - sizeof(uint32_t)) / sizeof(uint32_t);
+	if (m_streamCount > fileSize || m_streamCount > maxStreamEntries)
+	{
+		m_streamCount = 0u;
+		return;
+	}
 
 	// we can assign pointers into the stream directly, since the RawFile keeps ownership of the directory stream
 	m_streamSizes = m_directoryStream.GetDataAtOffset<uint32_t>(sizeof(uint32_t));
@@ -95,10 +108,20 @@ PDB::RawFile::RawFile(const void* data) PDB_NO_EXCEPT
 	m_streamBlocks = PDB_NEW_ARRAY(const uint32_t*, m_streamCount);
 
 	const uint32_t* indicesForCurrentBlock = directoryStreamBlocks;
+	const uint32_t* directoryStreamEnd = m_directoryStream.GetDataAtOffset<uint32_t>(directorySize - (directorySize % sizeof(uint32_t)));
 	for (uint32_t i = 0u; i < m_streamCount; ++i)
 	{
 		const uint32_t sizeInBytes = GetStreamSize(i);
 		const uint32_t blockCount = ConvertSizeToBlockCount(sizeInBytes, m_superBlock->blockSize);
+		if (static_cast<size_t>(directoryStreamEnd - indicesForCurrentBlock) < blockCount)
+		{
+			PDB_DELETE_ARRAY(m_streamBlocks);
+			m_streamBlocks = nullptr;
+			m_streamSizes = nullptr;
+			m_streamCount = 0u;
+			return;
+		}
+
 		m_streamBlocks[i] = indicesForCurrentBlock;
 		
 		indicesForCurrentBlock += blockCount;
